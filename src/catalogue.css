@@ -1,0 +1,224 @@
+/* Artist and album catalogue refinement */
+.catalogue-artists,.catalogue-detail{margin:34px 0 44px;}
+.catalogue-artist-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:9px;margin-top:18px;}
+.catalogue-artist-chip{display:flex;align-items:center;gap:12px;min-height:58px;padding:0 16px;border:1px solid rgba(255,255,255,.075);border-radius:12px;background:linear-gradient(120deg,rgba(255,255,255,.045),rgba(255,255,255,.015));color:#f4eee8;text-align:left;cursor:pointer;transition:background .2s,border-color .2s,transform .2s;}
+.catalogue-artist-chip:hover{background:rgba(202,163,124,.12);border-color:rgba(202,163,124,.34);transform:translateY(-2px);}
+.catalogue-artist-chip span{font-size:14px;font-weight:600;flex:1;}
+.catalogue-artist-chip small,.catalogue-artist-chip b{color:#b89b82;font-size:9px;letter-spacing:.12em;}
+.catalogue-back{border:0;background:transparent;color:#c6a17e;font-size:10px;letter-spacing:.14em;padding:8px 0 22px;cursor:pointer;}
+.catalogue-heading{padding:14px 0 28px;border-bottom:1px solid rgba(255,255,255,.09);}
+.catalogue-heading h2{font-size:clamp(34px,5vw,58px);font-weight:400;letter-spacing:-.055em;margin:8px 0 10px;color:#f5f0eb;}
+.catalogue-heading>span,.catalogue-subheading>span{color:#b89b82;font-size:9px;letter-spacing:.15em;}
+.catalogue-subheading{display:flex;align-items:center;justify-content:space-between;margin:28px 0 16px;}
+.catalogue-subheading h3{font-size:20px;font-weight:400;margin:0;color:#f3eee8;}
+.catalogue-albums{margin-bottom:20px;}
+.catalogue-empty-note{color:#9d9690;font-size:13px;padding:12px 0;}
+@media(max-width:700px){.catalogue-artist-list{grid-template-columns:1fr 1fr}.catalogue-artist-chip{padding:0 10px}.catalogue-artist-chip small{display:none}}
+.catalogue-album-artist{color:#b9a18c;font-size:14px;margin:-2px 0 12px;}
+
+/* Artist portrait cards */
+.catalogue-artist-list{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:15px;margin-top:20px;}
+.catalogue-artist-chip{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:0;min-height:0;padding:0;overflow:hidden;aspect-ratio:4/5;border-radius:15px;border:1px solid rgba(255,255,255,.10);background:#171719;text-align:left;isolation:isolate;}
+.catalogue-artist-chip:hover{transform:translateY(-4px);border-color:rgba(215,177,139,.48);background:#1a1918;}
+.catalogue-artist-photo{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 25%,rgba(191,151,112,.25),transparent 60%),linear-gradient(145deg,#343039,#111114);overflow:hidden;}
+.catalogue-artist-photo img{width:100%;height:100%;object-fit:cover;object-position:center 25%;display:block;filter:saturate(.82);transition:transform .55s ease,filter .55s ease;}
+.catalogue-artist-chip:hover .catalogue-artist-photo img{transform:scale(1.055);filter:saturate(1);}
+.catalogue-artist-photo-shade{position:absolute;inset:20% 0 0;background:linear-gradient(180deg,transparent 0%,rgba(8,8,10,.18) 30%,rgba(8,8,10,.94) 100%);}
+.catalogue-artist-monogram{height:100%;display:grid;place-items:center;color:rgba(235,211,190,.8);font-size:clamp(42px,5vw,68px);font-weight:300;letter-spacing:-.08em;text-shadow:0 4px 25px #000;}
+.catalogue-artist-card-info{display:flex;flex-direction:column;gap:7px;padding:18px 17px 17px;min-width:0;}
+.catalogue-artist-card-info strong{font-size:15px;line-height:1.25;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.catalogue-artist-card-info small{font-size:9px;letter-spacing:.12em;color:rgba(235,221,207,.76);}
+.catalogue-artist-card-info i{font-style:normal;color:#c49c78;padding:0 3px;}
+.catalogue-artist-chip>b{position:absolute;right:14px;bottom:19px;color:#d0a982;font-size:12px;opacity:0;transform:translate(-3px,3px);transition:.2s;}
+.catalogue-artist-chip:hover>b{opacity:1;transform:translate(0,0);}
+@media(max-width:700px){.catalogue-artist-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.catalogue-artist-chip{padding:0;min-height:0}.catalogue-artist-card-info{padding:13px 11px}.catalogue-artist-card-info strong{font-size:13px}.catalogue-artist-card-info small{font-size:8px}}
+
+
+/* Artist profile page — focused portrait-led layout */
+.artist-profile-hero {
+  display: grid;
+  grid-template-columns: minmax(190px, 270px) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(24px, 4vw, 48px);
+  padding: 18px 0 32px;
+  margin: 0 0 8px;
+  border-bottom: 1px solid rgba(230,239,255,.10);
+}
+.artist-profile-photo {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid rgba(230,239,255,.16);
+  border-radius: 20px;
+  background: linear-gradient(145deg,rgba(180,200,235,.12),rgba(180,200,235,.025));
+  box-shadow: 0 18px 42px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.artist-profile-photo .catalogue-artist-photo {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: transparent;
+}
+.artist-profile-photo .catalogue-artist-photo img {
+  object-fit: cover;
+  object-position: center 24%;
+  filter: saturate(.92);
+}
+.artist-profile-photo .catalogue-artist-photo-shade { display: none; }
+.artist-profile-photo .catalogue-artist-monogram {
+  font-size: clamp(60px, 8vw, 100px);
+}
+.artist-profile-copy { padding: 0 0 8px; }
+.artist-profile-copy .eyebrow {
+  color: rgba(206,220,242,.56);
+  font-size: 9px;
+  letter-spacing: .2em;
+}
+.artist-profile-copy h1 {
+  margin: 12px 0 13px;
+  color: #f3f5fa;
+  font-size: clamp(34px, 5vw, 64px);
+  line-height: 1.02;
+  font-weight: 400;
+  letter-spacing: -.055em;
+}
+.artist-profile-stats {
+  color: rgba(228,235,247,.76);
+  font-size: 13px;
+}
+.artist-profile-stats span { color: rgba(228,235,247,.35); padding: 0 5px; }
+.artist-profile-note {
+  margin-top: 12px;
+  color: rgba(218,228,244,.43);
+  font-size: 11px;
+}
+.catalogue-detail .catalogue-subheading {
+  margin-top: 28px;
+}
+.catalogue-detail .catalogue-albums {
+  margin-bottom: 30px;
+}
+.catalogue-detail .track-list {
+  margin-top: 12px;
+}
+@media(max-width:700px) {
+  .artist-profile-hero {
+    grid-template-columns: minmax(112px, 36%) minmax(0,1fr);
+    gap: 17px;
+    padding-top: 12px;
+  }
+  .artist-profile-photo { border-radius: 14px; }
+  .artist-profile-copy h1 { font-size: clamp(27px,7vw,40px); }
+}
+
+
+/* Ensure artist images and fallback artwork actually fill the profile frame. */
+.artist-profile-photo {
+  position: relative;
+  display: block;
+  min-height: 190px;
+}
+.artist-profile-photo .catalogue-artist-photo {
+  display: block !important;
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  flex: none !important;
+  overflow: hidden;
+  border: 0;
+  border-radius: inherit;
+}
+.artist-profile-photo .catalogue-artist-photo img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  object-fit: cover !important;
+  object-position: center 25%;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+.artist-profile-photo .catalogue-artist-monogram {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: rgba(240,245,255,.88);
+  background: radial-gradient(circle at 50% 30%, rgba(170,190,225,.18), transparent 60%);
+}
+
+
+/* Artist profile: lift the portrait above the profile frame background.
+   The shared catalogue image rule uses z-index:-1 for artwork cards; that
+   must not apply to the standalone artist profile image. */
+.artist-profile-photo {
+  position: relative !important;
+  isolation: isolate;
+  overflow: hidden;
+}
+.artist-profile-photo .catalogue-artist-photo {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 2 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.artist-profile-photo .catalogue-artist-photo img {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center 25% !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+.artist-profile-photo .catalogue-artist-photo-shade {
+  display: none !important;
+}
+.artist-profile-photo .catalogue-artist-monogram {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+
+/* Fix artist-card portrait stacking.
+   Keep the photo above the card background but beneath the card text. */
+.catalogue-artist-chip {
+  position: relative;
+  isolation: isolate;
+}
+.catalogue-artist-chip .catalogue-artist-photo {
+  z-index: 0 !important;
+}
+.catalogue-artist-chip .catalogue-artist-card-info {
+  position: relative;
+  z-index: 1;
+}
+.catalogue-artist-chip > b {
+  z-index: 2;
+}
+.catalogue-artist-chip .catalogue-artist-photo-shade {
+  z-index: 1;
+  pointer-events: none;
+}
+.catalogue-artist-chip .catalogue-artist-monogram {
+  position: relative;
+  z-index: 0;
+}

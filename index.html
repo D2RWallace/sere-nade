@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sere:nade — Your music. Your world. Your escape.</title>
+    <style>
+      html, body {
+        margin: 0;
+        background: #0b0b0e;
+      }
+      #app-splash {
+        --splash-bg: #0b0b0e;
+        --splash-surface: #121216;
+        --splash-accent: #f4f4f5;
+        --splash-glow: #52525b;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background:
+          radial-gradient(ellipse 56% 48% at 50% 42%, color-mix(in srgb, var(--splash-glow) 22%, transparent), transparent 65%),
+          radial-gradient(ellipse 42% 38% at 50% 54%, color-mix(in srgb, var(--splash-accent) 10%, transparent), transparent 68%),
+          linear-gradient(155deg, var(--splash-bg) 0%, var(--splash-surface) 52%, var(--splash-bg) 100%);
+        color: #fff;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #app-splash.is-leaving {
+        opacity: 0;
+        transform: scale(1.035);
+        pointer-events: none;
+      }
+      .splash-emblem {
+        position: relative;
+        width: 128px;
+        height: 128px;
+        display: grid;
+        place-items: center;
+      }
+      .splash-ring {
+        position: absolute;
+        inset: -12px;
+        border-radius: 40px;
+        border: 1px solid color-mix(in srgb, var(--splash-accent) 28%, transparent);
+        opacity: 0.45;
+        animation: splashPulse 2.4s ease-in-out infinite;
+      }
+      .splash-orb {
+        width: 116px;
+        height: 116px;
+        border-radius: 30px;
+        display: grid;
+        place-items: center;
+        font-size: 36px;
+        color: var(--splash-accent);
+        background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(14, 14, 18, 0.84));
+        border: 1px solid color-mix(in srgb, var(--splash-accent) 32%, rgba(255, 255, 255, 0.16));
+        box-shadow:
+          0 24px 60px rgba(0, 0, 0, 0.68),
+          0 0 46px color-mix(in srgb, var(--splash-glow) 34%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        animation: splashFloat 2.4s ease-in-out infinite;
+      }
+      .splash-title {
+        font-size: 32px;
+        font-weight: 750;
+        letter-spacing: -0.02em;
+        color: rgba(255, 255, 255, 0.96);
+        line-height: 1;
+      }
+      .splash-by {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: color-mix(in srgb, var(--splash-accent) 72%, rgba(255, 255, 255, 0.58));
+        margin-top: -6px;
+      }
+      .splash-divider {
+        width: min(320px, 72vw);
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+        margin: 2px 0;
+      }
+      .splash-sub {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        color: rgba(255, 255, 255, 0.86);
+        margin-top: 2px;
+      }
+      .splash-sub-secondary {
+        font-size: 11px;
+        letter-spacing: 0.03em;
+        color: rgba(255, 255, 255, 0.48);
+        margin-top: -8px;
+      }
+      .splash-bars {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 4px;
+        height: 18px;
+        margin-top: 2px;
+      }
+      .splash-bars span {
+        width: 3px;
+        border-radius: 99px;
+        background: linear-gradient(180deg, var(--splash-accent), rgba(255, 255, 255, 0.35));
+        animation: splashWave 0.9s ease-in-out infinite alternate;
+      }
+      .splash-bars span:nth-child(2) { animation-delay: 0.14s; }
+      .splash-bars span:nth-child(3) { animation-delay: 0.28s; }
+      .splash-bars span:nth-child(4) { animation-delay: 0.42s; }
+      .splash-bars span:nth-child(5) { animation-delay: 0.56s; }
+      .splash-progress {
+        width: 148px;
+        height: 2px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .splash-progress i {
+        display: block;
+        height: 100%;
+        width: 0%;
+        border-radius: 99px;
+        background: var(--splash-accent);
+        animation: splashFill 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .splash-skip {
+        position: absolute;
+        bottom: 26px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: rgba(255, 255, 255, 0.36);
+      }
+      @keyframes splashFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-5px); }
+      }
+      @keyframes splashPulse {
+        0%, 100% { transform: scale(0.96); opacity: 0.28; }
+        50% { transform: scale(1.06); opacity: 0.62; }
+      }
+      @keyframes splashWave {
+        from { height: 4px; opacity: 0.4; }
+        to { height: 18px; opacity: 1; }
+      }
+      @keyframes splashFill {
+        from { width: 0%; }
+        to { width: 100%; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="app-splash" aria-hidden="true">
+      <div class="splash-emblem">
+        <div class="splash-ring"></div>
+        <div class="splash-orb" style="padding:0;overflow:hidden;">
+          <img
+            id="splash-logo-img"
+            src="/serenade-logo.jpg"
+            alt="Sere:nade"
+            style="width:100%;height:100%;object-fit:cover;display:block;"
+          />
+        </div>
+      </div>
+      <div class="splash-title">Sere:nade</div>
+      <div class="splash-by">BY D2RWALLACE</div>
+      <div class="splash-divider"></div>
+      <div class="splash-sub" id="splash-sub">Your music. Your world. Your escape.</div>
+      <div class="splash-sub-secondary">Escape into your sound.</div>
+      <div class="splash-bars">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="splash-progress"><i></i></div>
+      <div class="splash-skip">Click anywhere to skip</div>
+    </div>
+    <script>
+      (function () {
+        try {
+          var splash = document.getElementById("app-splash");
+          if (!splash) return;
+          if (localStorage.getItem("untitled-show-splash") === "false") {
+            splash.remove();
+            return;
+          }
+          var rawTokens = localStorage.getItem("untitled-theme-tokens");
+          if (rawTokens) {
+            var t = JSON.parse(rawTokens);
+            if (t && t.bg) splash.style.setProperty("--splash-bg", t.bg);
+            if (t && t.surface) splash.style.setProperty("--splash-surface", t.surface);
+            if (t && t.accent) {
+              splash.style.setProperty("--splash-accent", t.accent);
+              var logoImg = document.getElementById("splash-logo-img");
+              if (logoImg && /^#?[0-9a-f]{6}$/i.test(t.accent.trim())) {
+                var hx = t.accent.trim().replace("#", "");
+                var r = parseInt(hx.slice(0, 2), 16) / 255;
+                var g = parseInt(hx.slice(2, 4), 16) / 255;
+                var b = parseInt(hx.slice(4, 6), 16) / 255;
+                var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+                var l = (mx + mn) / 2, d = mx - mn;
+                var s = d === 0 ? 0 : (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)) * 100;
+                if (s < 14) {
+                  logoImg.style.filter = "grayscale(1) contrast(1.12) brightness(1.08)";
+                } else {
+                  var h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+                  logoImg.style.filter = "hue-rotate(" + Math.round(h * 60 - 285) + "deg)";
+                }
+              }
+            }
+            if (t && t.glow) splash.style.setProperty("--splash-glow", t.glow);
+          }
+          var space = localStorage.getItem("untitled-space-name");
+          var sub = document.getElementById("splash-sub");
+          if (sub && space && space.trim() && space.trim().toLowerCase() !== "your space") {
+            sub.textContent = "Entering " + space.trim();
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
