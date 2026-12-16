@@ -411,6 +411,14 @@ function App() {
   const [selectedLibraryKeys, setSelectedLibraryKeys] = useState<string[]>([]);
   const [trackMenu, setTrackMenu] = useState<TrackMenuState>(null);
 
+  const [lyricOffsets, setLyricOffsets] = useState<Record<string, number>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("serenade-lyric-offsets") || "{}");
+      return raw && typeof raw === "object" ? raw : {};
+    } catch {
+      return {};
+    }
+  });
   const [likedTrackKeys, setLikedTrackKeys] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem("untitled-liked-tracks") || "[]");
@@ -954,6 +962,7 @@ function App() {
     }
   }, [volume]);
   const seekInputRef = useRef<HTMLInputElement>(null);
+  const lyricsSeekInputRef = useRef<HTMLInputElement>(null);
   const isSeekingRef = useRef(false);
   const [isShuffle, setIsShuffle] = useState(false);
   const [queue, setQueue] = useState<ShuffleQueue>(EMPTY_QUEUE);
@@ -977,6 +986,9 @@ function App() {
   const clockListenersRef = useRef<Set<(time: number) => void>>(new Set());
   const notifyClock = useCallback((nextTime: number) => {
     playbackTimeRef.current = nextTime;
+    if (!isSeekingRef.current && lyricsSeekInputRef.current) {
+      lyricsSeekInputRef.current.value = String(nextTime);
+    }
     clockListenersRef.current.forEach((listener) => listener(nextTime));
   }, []);
   const playbackClock = useMemo<PlaybackClock>(
@@ -1000,6 +1012,7 @@ function App() {
   const spotifyControllerRef = useRef<SpotifyPlayerController | null>(null);
   const scControllerRef = useRef<SoundCloudWidgetController | null>(null);
   const dspControllerRef = useRef<TauriDspMediaController | null>(null);
+  const activeFallbackEngineRef = useRef<"youtube" | "soundcloud" | null>(null);
   const streamingSpectrumRef = useRef<number[]>([]);
 
   function getYouTubeController(): YouTubeEmbedController {
@@ -1008,7 +1021,11 @@ function App() {
         onDuration: (dur) => {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "youtube" && dur > 0) {
+          if (
+            active &&
+            (active.source === "youtube" || active.source === "apple" || active.source === "spotify") &&
+            dur > 0
+          ) {
             setDuration(dur);
             if (active.time === "0:00") {
               patchTrackById(active.id, { durationSec: dur, time: formatTime(dur) });
@@ -1018,22 +1035,26 @@ function App() {
         onPlayState: (playing) => {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "youtube") {
+          if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
             if (!playing && externalFadeRef.current?.toIndex === idx) return;
             setIsPlaying(playing);
-            if (playing) notifyIncomingReadyForFade("youtube");
+            if (playing) notifyIncomingReadyForFade(active.source);
           }
         },
         onEnded: () => {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "youtube") nextTrackRef.current();
+          if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
+            nextTrackRef.current();
+          }
         },
         onError: (msg) => {
           console.warn("YouTube playback error:", msg);
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "youtube") handleErrorRef.current();
+          if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
+            handleErrorRef.current();
+          }
         },
       });
     }
@@ -1541,6 +1562,66 @@ function App() {
     };
   }
 
+  function handoffActiveTrackToDsp(payload: DspEffectsPayload) {
+    const idx = currentTrackRef.current;
+    const hasDspFx =
+      Math.abs(payload.speed - 1) > 0.005 ||
+      payload.reverb > 0 ||
+      payload.echo > 0 ||
+      payload.bass > 0 ||
+      payload.muffle > 0 ||
+      payload.spatial > 0 ||
+      (payload.eqEnabled && payload.eqGains.some((g) => Math.abs(g) > 0.05));
+    if (
+      idx === null ||
+      !hasDspFx ||
+      !isPlayingRef.current ||
+      !isTauriDesktopRuntime() ||
+      dspControllerRef.current?.isActive()
+    ) {
+      return;
+    }
+    const curTrack = tracksRef.current[idx];
+    if (!curTrack || (curTrack.source !== "spotify" && curTrack.source !== "apple" && curTrack.source !== "youtube")) {
+      return;
+    }
+    const resumePos =
+      activeFallbackEngineRef.current === "soundcloud"
+        ? scControllerRef.current?.getCurrentTime() || 0
+        : ytControllerRef.current?.getCurrentTime() || 0;
+
+    if (curTrack.source === "youtube") {
+      const ytId = curTrack.externalId || parseExternalTrackUrl(curTrack.externalUrl || "")?.id;
+      if (!ytId) return;
+      ytControllerRef.current?.pause();
+      activeFallbackEngineRef.current = null;
+      void getDspController()
+        .playStreamUrl(
+          `https://www.youtube.com/watch?v=${ytId}`,
+          volumeRef.current,
+          isMutedRef.current,
+          payload,
+        )
+        .then(() => {
+          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
+        });
+      return;
+    }
+
+    ytControllerRef.current?.pause();
+    scControllerRef.current?.pause();
+    void spotifyControllerRef.current?.pause();
+    activeFallbackEngineRef.current = null;
+    void resolveDspStreamForTrack(curTrack).then((match) => {
+      if (!match?.url) return;
+      return getDspController()
+        .playStreamUrl(match.url, volumeRef.current, isMutedRef.current, payload)
+        .then(() => {
+          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
+        });
+    });
+  }
+
   function updateAudioEffects(
     speed = playbackSpeed,
     reverb = reverbAmount,
@@ -1560,53 +1641,7 @@ function App() {
     const payload = buildDspPayload(speed, reverb, echoValue, bass, muffle, spatial, keepPitch);
     broadcastDspEffects(payload);
     dspControllerRef.current?.setEffects(payload);
-
-    const hasDspFx =
-      Math.abs(payload.speed - 1) > 0.005 ||
-      payload.reverb > 0 ||
-      payload.echo > 0 ||
-      payload.bass > 0 ||
-      payload.muffle > 0 ||
-      payload.spatial > 0 ||
-      (payload.eqEnabled && payload.eqGains.some((g) => Math.abs(g) > 0.05));
-    if (
-      idx !== null &&
-      hasDspFx &&
-      isPlayingRef.current &&
-      isTauriDesktopRuntime() &&
-      !dspControllerRef.current?.isActive()
-    ) {
-      const curTrack = tracksRef.current[idx];
-      if (curTrack && (curTrack.source === "spotify" || curTrack.source === "youtube")) {
-        const resumePos = curTrack.source === "youtube" ? (ytControllerRef.current?.getCurrentTime() || 0) : 0;
-        if (curTrack.source === "youtube") {
-          const ytId = curTrack.externalId || parseExternalTrackUrl(curTrack.externalUrl || "")?.id;
-          if (ytId) {
-            ytControllerRef.current?.pause();
-            void getDspController()
-              .playStreamUrl(
-                `https://www.youtube.com/watch?v=${ytId}`,
-                volumeRef.current,
-                isMutedRef.current,
-                payload,
-              )
-              .then(() => {
-                if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
-              });
-          }
-        } else {
-          spotifyControllerRef.current?.pause();
-          void resolveDspStreamForTrack(curTrack).then((match) => {
-            if (!match?.url) return;
-            return getDspController()
-              .playStreamUrl(match.url, volumeRef.current, isMutedRef.current, payload)
-              .then(() => {
-                if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
-              });
-          });
-        }
-      }
-    }
+    handoffActiveTrackToDsp(payload);
 
     const graph = audioGraphRef.current;
     if (!graph) return;
@@ -1755,6 +1790,7 @@ function App() {
     const payload = buildDspPayload();
     broadcastDspEffects(payload);
     dspControllerRef.current?.setEffects(payload);
+    handoffActiveTrackToDsp(payload);
   }, [equalizerEnabled, equalizerGains]);
 
   function setEqualizerBand(index: number, value: number) {
@@ -1779,6 +1815,7 @@ function App() {
     );
     broadcastDspEffects(payload);
     dspControllerRef.current?.setEffects(payload);
+    handoffActiveTrackToDsp(payload);
   }
 
   function applyEqualizerPreset(name: string) {
@@ -1805,6 +1842,7 @@ function App() {
     );
     broadcastDspEffects(payload);
     dspControllerRef.current?.setEffects(payload);
+    handoffActiveTrackToDsp(payload);
   }
 
   useEffect(() => {
@@ -1828,6 +1866,13 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem("serenade-lyric-offsets", JSON.stringify(lyricOffsets));
+    } catch {
+      /* ignore */
+    }
+  }, [lyricOffsets]);
   useEffect(() => {
     localStorage.setItem("untitled-liked-tracks", JSON.stringify(likedTrackKeys));
   }, [likedTrackKeys]);
@@ -3156,9 +3201,16 @@ function App() {
                 latestDsp.spatial > 0 ||
                 (latestDsp.eqEnabled && latestDsp.eqGains.some((g) => Math.abs(g) > 0.05));
               if (!latestHasFx && ytMatch?.source === "youtube" && ytMatch.id) {
+                activeFallbackEngineRef.current = "youtube";
                 dspControllerRef.current?.stop();
                 return getYouTubeController().playVideo(ytMatch.id, incomingVol, isMutedRef.current);
               }
+              if (!latestHasFx && ytMatch?.source === "soundcloud") {
+                activeFallbackEngineRef.current = "soundcloud";
+                dspControllerRef.current?.stop();
+                return getSoundCloudController().playUrl(match.url, incomingVol, isMutedRef.current);
+              }
+              activeFallbackEngineRef.current = null;
               return getDspController().playStreamUrl(
                 match.url,
                 incomingVol,
@@ -3323,9 +3375,23 @@ function App() {
       if (isPlaying) {
         if (dspControllerRef.current?.isActive()) {
           dspControllerRef.current.resume();
-        } else if (track.source === "youtube") getYouTubeController().resume();
-        else if (track.source === "spotify") void getSpotifyController().resume();
-        else if (track.source === "soundcloud") getSoundCloudController().resume();
+        } else if (track.source === "youtube") {
+          getYouTubeController().resume();
+        } else if (track.source === "apple") {
+          if (activeFallbackEngineRef.current === "soundcloud") getSoundCloudController().resume();
+          else getYouTubeController().resume();
+        } else if (track.source === "spotify") {
+          const usingSdk =
+            spotifyPlaybackModeRef.current === "sdk" &&
+            Boolean(spotifySession) &&
+            Boolean(track.uri) &&
+            !track.externalId?.startsWith("cat-");
+          if (usingSdk) void getSpotifyController().resume();
+          else if (activeFallbackEngineRef.current === "soundcloud") getSoundCloudController().resume();
+          else getYouTubeController().resume();
+        } else if (track.source === "soundcloud") {
+          getSoundCloudController().resume();
+        }
       } else {
         finishExternalFadeNow();
         pauseAllExternalPlayers();
@@ -3355,14 +3421,22 @@ function App() {
       return;
     }
 
-    const intervalMs = playerMode === "visualizer" ? 65 : 250;
+    const intervalMs = playerMode === "visualizer" ? 65 : playerMode === "lyrics" ? 80 : 250;
     const timer = window.setInterval(async () => {
       let t = 0;
+      const usesYtFallback =
+        track.source === "youtube" ||
+        ((track.source === "apple" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) &&
+          activeFallbackEngineRef.current !== "soundcloud");
+      const usesScFallback =
+        track.source === "soundcloud" ||
+        ((track.source === "apple" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) &&
+          activeFallbackEngineRef.current === "soundcloud");
       if (dspControllerRef.current?.isActive()) {
         t = await dspControllerRef.current.pollState();
-      } else if (track.source === "youtube" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) {
+      } else if (usesYtFallback) {
         t = ytControllerRef.current?.getCurrentTime() ?? 0;
-      } else if (track.source === "soundcloud") {
+      } else if (usesScFallback) {
         t = scControllerRef.current?.getCurrentTime() ?? 0;
       } else if (track.source === "spotify") {
         t = (await spotifyControllerRef.current?.getCurrentTime()) ?? 0;
@@ -3373,9 +3447,9 @@ function App() {
       notifyClock(t);
       const trackDur = track.durationSec || (dspControllerRef.current?.isActive()
         ? dspControllerRef.current.getDuration()
-        : track.source === "youtube" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))
+        : usesYtFallback
           ? ytControllerRef.current?.getDuration() ?? 0
-          : track.source === "soundcloud"
+          : usesScFallback
             ? scControllerRef.current?.getDuration() ?? 0
             : duration);
       if (trackDur > 0) {
@@ -3430,10 +3504,15 @@ function App() {
       dspControllerRef.current.setVolume(nextVol, isMutedRef.current);
     } else if (fade.toSource === "youtube") {
       ytControllerRef.current?.setVolume(nextVol, isMutedRef.current);
+    } else if (fade.toSource === "apple") {
+      if (activeFallbackEngineRef.current === "soundcloud") scControllerRef.current?.setVolume(nextVol, isMutedRef.current);
+      else ytControllerRef.current?.setVolume(nextVol, isMutedRef.current);
     } else if (fade.toSource === "soundcloud") {
       scControllerRef.current?.setVolume(nextVol, isMutedRef.current);
     } else if (fade.toSource === "spotify") {
-      void spotifyControllerRef.current?.setVolume(isMutedRef.current ? 0 : nextVol);
+      if (activeFallbackEngineRef.current === "youtube") ytControllerRef.current?.setVolume(nextVol, isMutedRef.current);
+      else if (activeFallbackEngineRef.current === "soundcloud") scControllerRef.current?.setVolume(nextVol, isMutedRef.current);
+      else void spotifyControllerRef.current?.setVolume(isMutedRef.current ? 0 : nextVol);
     }
   }
 
@@ -3446,10 +3525,10 @@ function App() {
       const label = fade.fromDspLabel;
       void controlDspWebview(label, "pause").then(() => closeDspWebview(label));
     }
-    if (fade.fromUseFallbackYt && fade.toSource !== "youtube") {
+    if (fade.fromUseFallbackYt && fade.toSource !== "youtube" && activeFallbackEngineRef.current !== "youtube") {
       ytControllerRef.current?.pause();
     }
-    if (fade.fromUseFallbackSc && fade.toSource !== "soundcloud") {
+    if (fade.fromUseFallbackSc && fade.toSource !== "soundcloud" && activeFallbackEngineRef.current !== "soundcloud") {
       scControllerRef.current?.pause();
     }
     if (fade.fromSource === "spotify" && fade.toSource !== "spotify") {
@@ -3522,6 +3601,9 @@ function App() {
       fromUseFallbackYt = true;
     } else if (fromTrack.source === "soundcloud") {
       fromUseFallbackSc = true;
+    } else if (fromTrack.source === "apple" || fromTrack.source === "spotify") {
+      if (activeFallbackEngineRef.current === "soundcloud") fromUseFallbackSc = true;
+      else if (activeFallbackEngineRef.current === "youtube") fromUseFallbackYt = true;
     }
 
     const fade: ExternalFade = {
@@ -4111,12 +4193,21 @@ function App() {
     const nextTime = maxDur > 0 ? Math.max(0, Math.min(maxDur, value)) : Math.max(0, value);
 
     if (track && track.source !== "local") {
+      const usesYtFallback =
+        track.source === "youtube" ||
+        ((track.source === "apple" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) &&
+          activeFallbackEngineRef.current !== "soundcloud");
+      const usesScFallback =
+        track.source === "soundcloud" ||
+        ((track.source === "apple" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) &&
+          activeFallbackEngineRef.current === "soundcloud");
       if (dspControllerRef.current?.isActive()) {
         dspControllerRef.current.seekTo(nextTime);
-      } else if (track.source === "youtube" || (track.source === "spotify" && (!spotifySession || spotifyPlaybackModeRef.current !== "sdk"))) {
+      } else if (usesYtFallback) {
         ytControllerRef.current?.seekTo(nextTime);
+      } else if (usesScFallback) {
+        scControllerRef.current?.seekTo(nextTime);
       } else if (track.source === "spotify") void spotifyControllerRef.current?.seek(nextTime);
-      else if (track.source === "soundcloud") scControllerRef.current?.seekTo(nextTime);
       notifyClock(nextTime);
       setDiscordSyncVersion((v) => v + 1);
       if (seekInputRef.current) seekInputRef.current.value = String(nextTime);
@@ -6350,11 +6441,19 @@ function App() {
                     </div>
                     <div className="lyrics-split-progress">
                       <input
+                        ref={lyricsSeekInputRef}
                         className="progress-track"
                         type="range"
                         min="0"
                         max={duration || 1}
-                        defaultValue={0}
+                        step="0.1"
+                        defaultValue={playbackTimeRef.current}
+                        onPointerDown={() => {
+                          isSeekingRef.current = true;
+                        }}
+                        onPointerUp={() => {
+                          isSeekingRef.current = false;
+                        }}
                         onInput={(event) => handleSeek(Number(event.currentTarget.value))}
                         aria-label="Seek track"
                       />
@@ -6403,6 +6502,7 @@ function App() {
                         lines={lyricLines}
                         audioRef={audioRef}
                         playbackClock={playbackClock}
+                        offsetSeconds={activeTrack ? lyricOffsets[trackKey(activeTrack)] || 0 : 0}
                         onSeek={handleSeek}
                       />
                     ) : (
@@ -6422,12 +6522,67 @@ function App() {
                       </div>
                     )}
                   </div>
-                  <div className="lyrics-footer">
+                  <div className="lyrics-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
                     <span>
                       {activeTrack?.lyricsSource
                         ? `${activeTrack.lyricsSource} · ${activeTrack.lyricsSynced ? "SYNCED LYRICS" : "PLAIN LYRICS"}`
                         : lyricsStatus}
                     </span>
+                    {activeTrack?.lyricsSynced && (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                        <span style={{ opacity: 0.7, fontSize: "11px" }}>
+                          Sync {(lyricOffsets[trackKey(activeTrack)] || 0) >= 0 ? "+" : ""}
+                          {(lyricOffsets[trackKey(activeTrack)] || 0).toFixed(1)}s
+                        </span>
+                        <button
+                          type="button"
+                          className="is-subtle"
+                          style={{ padding: "2px 8px", fontSize: "11px" }}
+                          onClick={() => {
+                            const k = trackKey(activeTrack);
+                            setLyricOffsets((prev) => ({
+                              ...prev,
+                              [k]: Math.round(((prev[k] || 0) - 0.5) * 10) / 10,
+                            }));
+                          }}
+                          title="Show lyrics 0.5s later (delay)"
+                        >
+                          -0.5s
+                        </button>
+                        <button
+                          type="button"
+                          className="is-subtle"
+                          style={{ padding: "2px 8px", fontSize: "11px" }}
+                          onClick={() => {
+                            const k = trackKey(activeTrack);
+                            setLyricOffsets((prev) => ({
+                              ...prev,
+                              [k]: Math.round(((prev[k] || 0) + 0.5) * 10) / 10,
+                            }));
+                          }}
+                          title="Show lyrics 0.5s earlier (advance)"
+                        >
+                          +0.5s
+                        </button>
+                        {(lyricOffsets[trackKey(activeTrack)] || 0) !== 0 && (
+                          <button
+                            type="button"
+                            className="is-subtle"
+                            style={{ padding: "2px 8px", fontSize: "11px" }}
+                            onClick={() => {
+                              const k = trackKey(activeTrack);
+                              setLyricOffsets((prev) => {
+                                const next = { ...prev };
+                                delete next[k];
+                                return next;
+                              });
+                            }}
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

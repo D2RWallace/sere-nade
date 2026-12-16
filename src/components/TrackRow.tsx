@@ -51,21 +51,24 @@ export function LyricsLines({
   lines,
   audioRef,
   playbackClock,
+  offsetSeconds = 0,
   onSeek,
 }: {
   lines: LyricLine[];
   audioRef: RefObject<HTMLAudioElement | null>;
   playbackClock?: PlaybackClock;
+  offsetSeconds?: number;
   onSeek?: (seconds: number) => void;
 }) {
   const time = usePlaybackTime(audioRef, playbackClock);
+  const effectiveTime = time + offsetSeconds;
   const isTimed = lines.some((line) => line.time >= 0);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
 
   let active = -1;
   if (isTimed) {
     for (let i = 0; i < lines.length; i += 1) {
-      if (lines[i].time >= 0 && lines[i].time <= time) active = i;
+      if (lines[i].time >= 0 && lines[i].time <= effectiveTime) active = i;
     }
   }
 
@@ -99,7 +102,7 @@ export function LyricsLines({
             type="button"
             className={`lyrics-line is-clickable${isActive ? " is-active" : ""}${isNear ? " is-near" : ""}${isPast ? " is-past" : ""}`}
             onClick={() => {
-              if (line.time >= 0) onSeek?.(line.time);
+              if (line.time >= 0) onSeek?.(Math.max(0, line.time - offsetSeconds));
             }}
             title={line.time >= 0 ? `Jump to ${formatTime(line.time)}` : undefined}
           >

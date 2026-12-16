@@ -139,7 +139,9 @@
         equalizer,
         bassFilter,
         muffleFilter,
+        lfo,
         lfoGain,
+        delayFeedback,
         dry,
         wet,
         echo,
@@ -420,6 +422,40 @@
       mediaList.forEach((item) => {
         item.muted = desiredMuted;
       });
+    }
+  };
+
+  window.__untitledShutdownDsp = () => {
+    userPaused = true;
+    desiredMuted = true;
+    desiredVolume = 0;
+    mediaList.forEach((item) => {
+      try {
+        item.muted = true;
+        item.volume = 0;
+        item.pause();
+      } catch {
+        /* ignore */
+      }
+    });
+    if (graph) {
+      try {
+        const now = graph.context.currentTime;
+        graph.dry.gain.setTargetAtTime(0, now, 0.005);
+        graph.wet.gain.setTargetAtTime(0, now, 0.005);
+        graph.echo.gain.setTargetAtTime(0, now, 0.005);
+        graph.delayFeedback.gain.setTargetAtTime(0, now, 0.005);
+        graph.lfoGain.gain.setTargetAtTime(0, now, 0.005);
+        try {
+          graph.lfo.stop();
+        } catch {
+          /* ignore */
+        }
+        void graph.context.close().catch(() => undefined);
+      } catch {
+        /* ignore */
+      }
+      graph = null;
     }
   };
 

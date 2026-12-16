@@ -624,6 +624,8 @@ async fn open_dsp_webview(
             .ok_or_else(|| "Main window not found.".to_string())?;
 
         if let Some(existing) = app.get_webview(&label) {
+            let _ = existing.eval("window.__untitledShutdownDsp && window.__untitledShutdownDsp();");
+            std::thread::sleep(std::time::Duration::from_millis(30));
             let _ = existing.close();
         }
 
@@ -672,7 +674,13 @@ async fn update_dsp_webview_bounds(
 async fn close_dsp_webview(app: AppHandle, label: String) -> Result<(), String> {
     validate_dsp_webview_label(&label)?;
     if let Some(webview) = app.get_webview(&label) {
-        webview.close().map_err(|err| err.to_string())?;
+        let _ = webview.eval("window.__untitledShutdownDsp && window.__untitledShutdownDsp();");
+        tauri::async_runtime::spawn_blocking(move || {
+            std::thread::sleep(std::time::Duration::from_millis(35));
+            webview.close().map_err(|err| err.to_string())
+        })
+        .await
+        .map_err(|err| err.to_string())??;
     }
     Ok(())
 }

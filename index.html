@@ -39,25 +39,33 @@
       }
       .splash-emblem {
         position: relative;
-        width: 128px;
-        height: 128px;
-        display: grid;
-        place-items: center;
+        width: 136px;
+        height: 136px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
       }
       .splash-ring {
         position: absolute;
-        inset: -12px;
-        border-radius: 40px;
+        inset: 0;
+        border-radius: 36px;
         border: 1px solid color-mix(in srgb, var(--splash-accent) 28%, transparent);
         opacity: 0.45;
+        box-sizing: border-box;
         animation: splashPulse 2.4s ease-in-out infinite;
       }
       .splash-orb {
+        position: relative;
         width: 116px;
         height: 116px;
-        border-radius: 30px;
-        display: grid;
-        place-items: center;
+        border-radius: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        overflow: hidden;
+        box-sizing: border-box;
         font-size: 36px;
         color: var(--splash-accent);
         background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(14, 14, 18, 0.84));
@@ -165,12 +173,12 @@
     <div id="app-splash" aria-hidden="true">
       <div class="splash-emblem">
         <div class="splash-ring"></div>
-        <div class="splash-orb" style="padding:0;overflow:hidden;">
+        <div class="splash-orb">
           <img
             id="splash-logo-img"
             src="/serenade-logo.jpg"
             alt="Sere:nade"
-            style="width:100%;height:100%;object-fit:cover;display:block;"
+            style="width:100%;height:100%;object-fit:cover;object-position:center center;display:block;"
           />
         </div>
       </div>
@@ -190,13 +198,19 @@
         try {
           var splash = document.getElementById("app-splash");
           if (!splash) return;
-          if (localStorage.getItem("untitled-show-splash") === "false") {
+          var appPrefsRaw = localStorage.getItem("serenade-appearance-v1");
+          var appPrefs = appPrefsRaw ? JSON.parse(appPrefsRaw) : null;
+          var showSplashPref = appPrefs && "showSplash" in appPrefs ? appPrefs.showSplash : localStorage.getItem("untitled-show-splash");
+          if (showSplashPref === false || showSplashPref === "false") {
             splash.remove();
             return;
           }
-          var rawTokens = localStorage.getItem("untitled-theme-tokens");
-          if (rawTokens) {
-            var t = JSON.parse(rawTokens);
+          var t = appPrefs && appPrefs.themeTokens ? appPrefs.themeTokens : null;
+          if (!t) {
+            var rawTokens = localStorage.getItem("untitled-theme-tokens");
+            if (rawTokens) t = JSON.parse(rawTokens);
+          }
+          if (t) {
             if (t && t.bg) splash.style.setProperty("--splash-bg", t.bg);
             if (t && t.surface) splash.style.setProperty("--splash-surface", t.surface);
             if (t && t.accent) {
@@ -220,7 +234,7 @@
             }
             if (t && t.glow) splash.style.setProperty("--splash-glow", t.glow);
           }
-          var space = localStorage.getItem("untitled-space-name");
+          var space = (appPrefs && typeof appPrefs.spaceName === "string" ? appPrefs.spaceName : null) || localStorage.getItem("untitled-space-name");
           var sub = document.getElementById("splash-sub");
           if (sub && space && space.trim() && space.trim().toLowerCase() !== "your space") {
             sub.textContent = "Entering " + space.trim();
