@@ -39,7 +39,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Sere:nade v__VERSION__"
-          releaseBody: "See the assets to download and install this version."
+          releaseBody: "See [CHANGELOG.md](https://github.com/D2RWallace/sere-nade/blob/main/CHANGELOG.md) and the release assets below to download and install this version."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
