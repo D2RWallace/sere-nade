@@ -1005,6 +1005,8 @@ function App() {
   const handleErrorRef = useRef<() => void>(() => undefined);
 
   const ytControllerRef = useRef<YouTubeEmbedController | null>(null);
+  const ytDecksRef = useRef<[YouTubeEmbedController | null, YouTubeEmbedController | null]>([null, null]);
+  const activeYtDeckRef = useRef<0 | 1>(0);
   const spotifyControllerRef = useRef<SpotifyPlayerController | null>(null);
   const scControllerRef = useRef<SoundCloudWidgetController | null>(null);
   const dspControllerRef = useRef<TauriDspMediaController | null>(null);
@@ -1012,10 +1014,11 @@ function App() {
   const loadingExternalTrackRef = useRef<string | null>(null);
   const streamingSpectrumRef = useRef<number[]>([]);
 
-  function getYouTubeController(): YouTubeEmbedController {
-    if (!ytControllerRef.current) {
-      ytControllerRef.current = new YouTubeEmbedController({
+  function getYouTubeController(deckIndex: 0 | 1 = activeYtDeckRef.current): YouTubeEmbedController {
+    if (!ytDecksRef.current[deckIndex]) {
+      const ctrl = new YouTubeEmbedController({
         onDuration: (dur) => {
+          if (ytControllerRef.current !== ctrl) return;
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
           if (
@@ -1030,6 +1033,7 @@ function App() {
           }
         },
         onPlayState: (playing) => {
+          if (ytControllerRef.current !== ctrl) return;
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
           if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
@@ -1043,6 +1047,7 @@ function App() {
           }
         },
         onEnded: () => {
+          if (ytControllerRef.current !== ctrl) return;
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
           if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
@@ -1050,6 +1055,7 @@ function App() {
           }
         },
         onError: (msg) => {
+          if (ytControllerRef.current !== ctrl) return;
           console.warn("YouTube playback error:", msg);
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
@@ -1058,11 +1064,18 @@ function App() {
           }
         },
       });
+      ytDecksRef.current[deckIndex] = ctrl;
     }
-    return ytControllerRef.current;
+    const activeCtrl = ytDecksRef.current[deckIndex]!;
+    if (deckIndex === activeYtDeckRef.current) {
+      ytControllerRef.current = activeCtrl;
+    }
+    return activeCtrl;
   }
 
+  const ytSlotElRef = useRef<HTMLElement | null>(null);
   const attachYouTubeSlot = useCallback((el: HTMLElement | null) => {
+    ytSlotElRef.current = el;
     getYouTubeController().attachToSlot(el);
   }, []);
 
@@ -1135,22 +1148,45 @@ function App() {
         onPlayState: (playing) => {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "soundcloud") {
+          if (
+            active &&
+            (active.source === "soundcloud" ||
+              ((active.source === "spotify" || active.source === "apple") &&
+                activeFallbackEngineRef.current === "soundcloud"))
+          ) {
+            if (!playing && loadingExternalTrackRef.current === active.id) return;
             if (!playing && externalFadeRef.current?.toIndex === idx) return;
+            if (playing && loadingExternalTrackRef.current === active.id) {
+              loadingExternalTrackRef.current = null;
+            }
             setIsPlaying(playing);
-            if (playing) notifyIncomingReadyForFade("soundcloud");
+            if (playing) notifyIncomingReadyForFade(active.source);
           }
         },
         onEnded: () => {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "soundcloud") nextTrackRef.current();
+          if (
+            active &&
+            (active.source === "soundcloud" ||
+              ((active.source === "spotify" || active.source === "apple") &&
+                activeFallbackEngineRef.current === "soundcloud"))
+          ) {
+            nextTrackRef.current();
+          }
         },
         onError: (msg) => {
           console.warn("SoundCloud playback error:", msg);
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
-          if (active?.source === "soundcloud") handleErrorRef.current();
+          if (
+            active &&
+            (active.source === "soundcloud" ||
+              ((active.source === "spotify" || active.source === "apple") &&
+                activeFallbackEngineRef.current === "soundcloud"))
+          ) {
+            handleErrorRef.current();
+          }
         },
       });
     }
@@ -1192,6 +1228,11 @@ function App() {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
           if (active && active.source !== "local") {
+            if (!playing && loadingExternalTrackRef.current === active.id) return;
+            if (!playing && externalFadeRef.current?.toIndex === idx) return;
+            if (playing && loadingExternalTrackRef.current === active.id) {
+              loadingExternalTrackRef.current = null;
+            }
             setIsPlaying(playing);
             if (playing) notifyIncomingReadyForFade(active.source);
           }
@@ -1230,7 +1271,8 @@ function App() {
 
   useEffect(() => {
     return () => {
-      ytControllerRef.current?.destroy();
+      ytDecksRef.current[0]?.destroy();
+      ytDecksRef.current[1]?.destroy();
       spotifyControllerRef.current?.destroy();
       scControllerRef.current?.destroy();
       dspControllerRef.current?.destroy();
@@ -1504,6 +1546,7 @@ function App() {
     toSource: TrackSource;
     fromDeck: HTMLAudioElement | null;
     fromDspLabel: string | null;
+    fromYtController: YouTubeEmbedController | null;
     fromUseFallbackYt: boolean;
     fromUseFallbackSc: boolean;
     lastSentFromVol: number;
@@ -1563,9 +1606,70 @@ function App() {
     };
   }
 
-  function handoffActiveTrackToDsp(_payload: DspEffectsPayload) {
-    // YouTube/Spotify/Apple Music streams stay on the native embed players to avoid
-    // Windows WebView2 MSE audio-hook beeping; EQ & Audio FX apply directly to Local and SoundCloud tracks.
+  function handoffActiveTrackToDsp(payload: DspEffectsPayload) {
+    const idx = currentTrackRef.current;
+    const hasDspFx =
+      Math.abs(payload.speed - 1) > 0.005 ||
+      payload.reverb > 0 ||
+      payload.echo > 0 ||
+      payload.bass > 0 ||
+      payload.muffle > 0 ||
+      payload.spatial > 0 ||
+      (payload.eqEnabled && payload.eqGains.some((g) => Math.abs(g) > 0.05));
+    if (
+      idx === null ||
+      !hasDspFx ||
+      !isPlayingRef.current ||
+      !isTauriDesktopRuntime() ||
+      dspControllerRef.current?.isActive()
+    ) {
+      return;
+    }
+    const curTrack = tracksRef.current[idx];
+    if (!curTrack || (curTrack.source !== "spotify" && curTrack.source !== "apple" && curTrack.source !== "youtube")) {
+      return;
+    }
+    const resumePos =
+      activeFallbackEngineRef.current === "soundcloud"
+        ? scControllerRef.current?.getCurrentTime() || 0
+        : ytControllerRef.current?.getCurrentTime() || 0;
+
+    loadingExternalTrackRef.current = curTrack.id;
+    if (curTrack.source === "youtube") {
+      const ytId = curTrack.externalId || parseExternalTrackUrl(curTrack.externalUrl || "")?.id;
+      if (!ytId) return;
+      ytControllerRef.current?.pause();
+      activeFallbackEngineRef.current = null;
+      void getDspController()
+        .playStreamUrl(
+          `https://www.youtube.com/watch?v=${ytId}`,
+          volumeRef.current,
+          isMutedRef.current,
+          payload,
+        )
+        .then(() => {
+          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
+        });
+      return;
+    }
+
+    ytControllerRef.current?.pause();
+    scControllerRef.current?.pause();
+    void spotifyControllerRef.current?.pause();
+    activeFallbackEngineRef.current = null;
+    void resolveDspStreamForTrack(curTrack).then((match) => {
+      if (!match?.url) return;
+      const scMatch = parseExternalTrackUrl(match.url);
+      const streamUrl =
+        scMatch?.source === "soundcloud"
+          ? `https://w.soundcloud.com/player/?url=${encodeURIComponent(match.url)}&auto_play=true&visual=true`
+          : match.url;
+      return getDspController()
+        .playStreamUrl(streamUrl, volumeRef.current, isMutedRef.current, payload)
+        .then(() => {
+          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
+        });
+    });
   }
 
   function updateAudioEffects(
@@ -3024,8 +3128,7 @@ function App() {
     if (seekInputRef.current) seekInputRef.current.value = "0";
 
     if (track.source !== "local") {
-      loadingExternalTrackRef.current =
-        track.source === "youtube" || track.source === "spotify" || track.source === "apple" ? track.id : null;
+      loadingExternalTrackRef.current = track.id;
       if (externalMetadataEnabled && !track.artwork) {
         void lookupMissingTrackCover(track);
       }
@@ -3035,7 +3138,12 @@ function App() {
       eachDeck((deck) => {
         if (deck !== keepFadeDeck) deck.pause();
       });
-      if (track.source !== "youtube" && !(activeFade && activeFade.toIndex === currentTrack && activeFade.fromUseFallbackYt)) {
+      if (
+        track.source !== "youtube" &&
+        track.source !== "spotify" &&
+        track.source !== "apple" &&
+        !(activeFade && activeFade.toIndex === currentTrack && activeFade.fromUseFallbackYt)
+      ) {
         ytControllerRef.current?.pause();
       }
       if (track.source !== "spotify" && !(activeFade && activeFade.toIndex === currentTrack && activeFade.fromSource === "spotify")) {
@@ -3051,26 +3159,71 @@ function App() {
       if (!isPlayingRef.current) return;
 
       if (track.source === "youtube" && track.externalId) {
-        dspControllerRef.current?.stop();
-        void getYouTubeController()
-          .playVideo(track.externalId, incomingVol, isMutedRef.current)
-          .then(() => {
-            ytControllerRef.current?.setPlaybackRate(playbackSpeed);
-          })
-          .catch((error) => {
-            if (!cancelled) {
-              setIsPlaying(false);
-              setModal({
-                kind: "alert",
-                eyebrow: "YOUTUBE MUSIC",
-                title: "Playback unavailable",
-                message: error instanceof Error ? error.message : "Could not load YouTube player.",
-              });
-            }
-          });
+        const dsp = buildDspPayload();
+        const hasDspFx =
+          Math.abs(dsp.speed - 1) > 0.005 ||
+          dsp.reverb > 0 ||
+          dsp.echo > 0 ||
+          dsp.bass > 0 ||
+          dsp.muffle > 0 ||
+          dsp.spatial > 0 ||
+          (dsp.eqEnabled && dsp.eqGains.some((g) => Math.abs(g) > 0.05));
+        if (isTauriDesktopRuntime() && hasDspFx) {
+          if (!activeFade?.fromUseFallbackYt) ytControllerRef.current?.pause();
+          if (!activeFade?.fromUseFallbackSc) scControllerRef.current?.pause();
+          activeFallbackEngineRef.current = null;
+          const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.externalId)}`;
+          void getDspController()
+            .playStreamUrl(watchUrl, incomingVol, isMutedRef.current, dsp)
+            .catch(() =>
+              getYouTubeController()
+                .playVideo(track.externalId!, incomingVol, isMutedRef.current)
+                .then(() => ytControllerRef.current?.setPlaybackRate(playbackSpeed)),
+            )
+            .catch((error) => {
+              if (!cancelled) {
+                setIsPlaying(false);
+                setModal({
+                  kind: "alert",
+                  eyebrow: "YOUTUBE MUSIC",
+                  title: "Playback unavailable",
+                  message: error instanceof Error ? error.message : "Could not load YouTube player.",
+                });
+              }
+            });
+        } else {
+          activeFallbackEngineRef.current = "youtube";
+          dspControllerRef.current?.stop();
+          void getYouTubeController()
+            .playVideo(track.externalId, incomingVol, isMutedRef.current)
+            .then(() => {
+              ytControllerRef.current?.setPlaybackRate(playbackSpeed);
+            })
+            .catch((error) => {
+              if (!cancelled) {
+                setIsPlaying(false);
+                setModal({
+                  kind: "alert",
+                  eyebrow: "YOUTUBE MUSIC",
+                  title: "Playback unavailable",
+                  message: error instanceof Error ? error.message : "Could not load YouTube player.",
+                });
+              }
+            });
+        }
       } else if (track.source === "spotify" || track.source === "apple") {
+        const dsp = buildDspPayload();
+        const hasDspFx =
+          Math.abs(dsp.speed - 1) > 0.005 ||
+          dsp.reverb > 0 ||
+          dsp.echo > 0 ||
+          dsp.bass > 0 ||
+          dsp.muffle > 0 ||
+          dsp.spatial > 0 ||
+          (dsp.eqEnabled && dsp.eqGains.some((g) => Math.abs(g) > 0.05));
         const useSdk =
           track.source === "spotify" &&
+          !hasDspFx &&
           spotifyPlaybackModeRef.current === "sdk" &&
           Boolean(spotifySession) &&
           Boolean(track.uri) &&
@@ -3100,7 +3253,16 @@ function App() {
                 throw new Error(`Could not find a playable Audio FX stream for “${track.title}”.`);
               }
               const ytMatch = parseExternalTrackUrl(match.url);
-              if (ytMatch?.source === "youtube" && ytMatch.id) {
+              const latestDsp = buildDspPayload();
+              const latestHasFx =
+                Math.abs(latestDsp.speed - 1) > 0.005 ||
+                latestDsp.reverb > 0 ||
+                latestDsp.echo > 0 ||
+                latestDsp.bass > 0 ||
+                latestDsp.muffle > 0 ||
+                latestDsp.spatial > 0 ||
+                (latestDsp.eqEnabled && latestDsp.eqGains.some((g) => Math.abs(g) > 0.05));
+              if (!latestHasFx && ytMatch?.source === "youtube" && ytMatch.id) {
                 activeFallbackEngineRef.current = "youtube";
                 dspControllerRef.current?.stop();
                 return getYouTubeController()
@@ -3109,17 +3271,21 @@ function App() {
                     ytControllerRef.current?.setPlaybackRate(playbackSpeed);
                   });
               }
-              if (ytMatch?.source === "soundcloud") {
+              if (!latestHasFx && ytMatch?.source === "soundcloud") {
                 activeFallbackEngineRef.current = "soundcloud";
                 dspControllerRef.current?.stop();
                 return getSoundCloudController().playUrl(match.url, incomingVol, isMutedRef.current);
               }
               activeFallbackEngineRef.current = null;
+              const dspStreamUrl =
+                ytMatch?.source === "soundcloud"
+                  ? `https://w.soundcloud.com/player/?url=${encodeURIComponent(match.url)}&auto_play=true&visual=true`
+                  : match.url;
               return getDspController().playStreamUrl(
-                match.url,
+                dspStreamUrl,
                 incomingVol,
                 isMutedRef.current,
-                buildDspPayload(),
+                latestDsp,
               );
             })
             .catch((error) => {
@@ -3253,7 +3419,12 @@ function App() {
       if (cancelled || crossfadeRef.current || externalFadeRef.current) return;
       const step = resolveNext();
       const nextTrackObj = step ? tracksRef.current[step.index] : undefined;
-      if (!nextTrackObj || nextTrackObj.source !== "local") return;
+      if (!nextTrackObj) return;
+      if (nextTrackObj.source === "spotify" || nextTrackObj.source === "apple") {
+        void resolveDspStreamForTrack(nextTrackObj).catch(() => undefined);
+        return;
+      }
+      if (nextTrackObj.source !== "local") return;
       void ensureTrackUrl(nextTrackObj.id, true).then((url) => {
         if (cancelled || !url || crossfadeRef.current) return;
         const standbyIndex: 0 | 1 = activeDeckRef.current === 0 ? 1 : 0;
@@ -3390,6 +3561,8 @@ function App() {
       fade.fromDeck.volume = nextVol;
     } else if (fade.fromDspLabel) {
       void controlDspWebview(fade.fromDspLabel, "volume", nextVol);
+    } else if (fade.fromYtController) {
+      fade.fromYtController.setVolume(nextVol, false);
     } else if (fade.fromUseFallbackYt) {
       ytControllerRef.current?.setVolume(nextVol, false);
     } else if (fade.fromUseFallbackSc) {
@@ -3429,7 +3602,9 @@ function App() {
       const label = fade.fromDspLabel;
       void controlDspWebview(label, "pause").then(() => closeDspWebview(label));
     }
-    if (fade.fromUseFallbackYt && fade.toSource !== "youtube" && activeFallbackEngineRef.current !== "youtube") {
+    if (fade.fromYtController) {
+      fade.fromYtController.pause();
+    } else if (fade.fromUseFallbackYt && fade.toSource !== "youtube" && activeFallbackEngineRef.current !== "youtube") {
       ytControllerRef.current?.pause();
     }
     if (fade.fromUseFallbackSc && fade.toSource !== "soundcloud" && activeFallbackEngineRef.current !== "soundcloud") {
@@ -3494,6 +3669,7 @@ function App() {
 
     let fromDeck: HTMLAudioElement | null = null;
     let fromDspLabel: string | null = null;
+    let fromYtController: YouTubeEmbedController | null = null;
     let fromUseFallbackYt = false;
     let fromUseFallbackSc = false;
 
@@ -3510,6 +3686,17 @@ function App() {
       else if (activeFallbackEngineRef.current === "youtube") fromUseFallbackYt = true;
     }
 
+    if (fromUseFallbackYt && ytControllerRef.current) {
+      fromYtController = ytControllerRef.current;
+      const nextYtDeck: 0 | 1 = activeYtDeckRef.current === 0 ? 1 : 0;
+      activeYtDeckRef.current = nextYtDeck;
+      ytControllerRef.current = getYouTubeController(nextYtDeck);
+      if (ytSlotElRef.current) {
+        fromYtController.attachToSlot(null);
+        ytControllerRef.current.attachToSlot(ytSlotElRef.current);
+      }
+    }
+
     const fade: ExternalFade = {
       toIndex,
       phase: "waiting",
@@ -3521,6 +3708,7 @@ function App() {
       toSource: targetTrack.source,
       fromDeck,
       fromDspLabel,
+      fromYtController,
       fromUseFallbackYt,
       fromUseFallbackSc,
       lastSentFromVol: volumeRef.current,
@@ -3528,7 +3716,7 @@ function App() {
     };
     externalFadeRef.current = fade;
     const maxWaitMs =
-      targetTrack.source === "local" ? 1000 : targetTrack.source === "spotify" ? 4200 : 3600;
+      targetTrack.source === "local" ? 2000 : 10000;
     fade.waitTimer = window.setTimeout(() => beginExternalFadeRamp(fade), maxWaitMs);
     setCurrentTrack(toIndex);
     setIsPlaying(true);
@@ -3699,8 +3887,8 @@ function App() {
     const triggerThreshold =
       targetTrack.source === "local"
         ? seconds + 0.3
-        : targetTrack.source === "spotify"
-          ? seconds + 3.6
+        : targetTrack.source === "spotify" || targetTrack.source === "apple" || targetTrack.source === "youtube"
+          ? seconds + 4.5
           : seconds + 2.8;
     if (remaining > triggerThreshold) return;
     step.commit();
@@ -3728,15 +3916,21 @@ function App() {
       track.source === "local" &&
       targetTrack.source === "local" &&
       sameAlbum(track, targetTrack);
-    if ((track.source === "spotify" && targetTrack.source === "spotify") || skipSameAlbum) {
+    const usingSpotifySdk =
+      track.source === "spotify" &&
+      targetTrack.source === "spotify" &&
+      spotifyPlaybackModeRef.current === "sdk" &&
+      Boolean(spotifySession) &&
+      !dspControllerRef.current?.isActive();
+    if (usingSpotifySdk || skipSameAlbum) {
       return;
     }
     const triggerThreshold =
       targetTrack.source === "local"
         ? seconds + 0.45
-        : targetTrack.source === "spotify"
-          ? seconds + 3.2
-          : seconds + 2.4;
+        : targetTrack.source === "spotify" || targetTrack.source === "apple" || targetTrack.source === "youtube"
+          ? seconds + 4.5
+          : seconds + 2.8;
     if (remaining <= 0.4 || remaining > triggerThreshold) return;
     step.commit();
     recordRecentTrack(step.index);
@@ -3761,13 +3955,19 @@ function App() {
       }
       return;
     }
+    const usingSpotifySdk =
+      currentObj?.source === "spotify" &&
+      targetTrack?.source === "spotify" &&
+      spotifyPlaybackModeRef.current === "sdk" &&
+      Boolean(spotifySession) &&
+      !dspControllerRef.current?.isActive();
     if (
       crossfadeSeconds > 0 &&
       isPlaying &&
       currentTrack !== null &&
       currentObj &&
       targetTrack &&
-      !(currentObj.source === "spotify" && targetTrack.source === "spotify")
+      !usingSpotifySdk
     ) {
       if (currentObj.source === "local" && targetTrack.source === "local") {
         if (audio && !audio.paused && !audio.ended && !audio.error && audio.readyState >= 2) {

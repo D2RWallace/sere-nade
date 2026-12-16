@@ -242,6 +242,8 @@ export class YouTubeEmbedController {
   private attachedSlot: HTMLElement | null = null;
   private slotObserver: ResizeObserver | null = null;
   private slotScrollCleanup: (() => void) | null = null;
+  private desiredVolume = 0.8;
+  private desiredMuted = false;
   private readyPromise: Promise<any> | null = null;
   private callbacks: YouTubeCallbacks;
 
@@ -285,6 +287,9 @@ export class YouTubeEmbedController {
                 const state = event.data;
                 const YTState = (window as any).YT?.PlayerState;
                 if (state === YTState?.PLAYING) {
+                  if (this.desiredMuted) player.mute?.();
+                  else player.unMute?.();
+                  player.setVolume?.(Math.round(Math.max(0, Math.min(1, this.desiredVolume)) * 100));
                   const dur = Number(player.getDuration?.() || 0);
                   if (Number.isFinite(dur) && dur > 0) this.callbacks.onDuration(dur);
                   this.callbacks.onPlayState(true);
@@ -307,11 +312,13 @@ export class YouTubeEmbedController {
   }
 
   async playVideo(videoId: string, volume: number, muted: boolean): Promise<void> {
+    this.desiredVolume = Math.max(0, Math.min(1, volume));
+    this.desiredMuted = muted;
     const player = await this.ensurePlayer();
     this.syncAttachedSlot();
     if (muted) player.mute?.();
     else player.unMute?.();
-    player.setVolume?.(Math.round(Math.max(0, Math.min(1, volume)) * 100));
+    player.setVolume?.(Math.round(this.desiredVolume * 100));
     player.loadVideoById?.(videoId);
   }
 
@@ -375,10 +382,12 @@ export class YouTubeEmbedController {
   }
 
   setVolume(volume: number, muted: boolean): void {
+    this.desiredVolume = Math.max(0, Math.min(1, volume));
+    this.desiredMuted = muted;
     if (!this.player) return;
     if (muted) this.player.mute?.();
     else this.player.unMute?.();
-    this.player.setVolume?.(Math.round(Math.max(0, Math.min(1, volume)) * 100));
+    this.player.setVolume?.(Math.round(this.desiredVolume * 100));
   }
 
   setPlaybackRate(rate: number): void {

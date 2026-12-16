@@ -244,10 +244,24 @@
     });
   }
 
+  function isYouTubePage() {
+    return window.location.hostname.includes("youtube.com");
+  }
+
   function registerMedia(el) {
     if (!el || typeof el.tagName !== "string") return;
     const tag = el.tagName.toUpperCase();
     if (tag !== "AUDIO" && tag !== "VIDEO") return;
+    if (isYouTubePage()) {
+      // Ignore YouTube UI notification/voice-search <audio> clips (which caused repeating beeps)
+      // and sidebar/hover preview <video> elements.
+      if (tag !== "VIDEO") return;
+      const isMainYtVideo =
+        el.classList?.contains("html5-main-video") || Boolean(el.closest?.("#movie_player"));
+      if (!isMainYtVideo && document.querySelector("video.html5-main-video, #movie_player video")) {
+        return;
+      }
+    }
     if (hookedMedia.has(el)) return;
 
     hookedMedia.add(el);
@@ -305,7 +319,7 @@
   };
 
   const OrigAudio = window.Audio;
-  if (typeof OrigAudio === "function") {
+  if (!isYouTubePage() && typeof OrigAudio === "function") {
     const PatchedAudio = function (src) {
       const instance = new OrigAudio(src);
       registerMedia(instance);
@@ -340,12 +354,22 @@
 
   function primaryMedia() {
     scanDomMedia();
+    if (isYouTubePage()) {
+      const mainVideo =
+        document.querySelector("video.html5-main-video") ||
+        document.querySelector("#movie_player video");
+      if (mainVideo) {
+        registerMedia(mainVideo);
+        return mainVideo;
+      }
+    }
     let best = null;
     for (let i = mediaList.length - 1; i >= 0; i -= 1) {
       const el = mediaList[i];
       if (!el) continue;
+      if (Number.isFinite(el.duration) && el.duration > 0 && el.duration < 5) continue;
       if (!best) best = el;
-      if (!el.paused || (Number.isFinite(el.duration) && el.duration > 0)) {
+      if (!el.paused || (Number.isFinite(el.duration) && el.duration >= 5)) {
         return el;
       }
     }
@@ -574,7 +598,13 @@
       syncGraphNodes();
     }
     applySpeedToElement(el);
-    if (!userPaused && el.paused && el.readyState >= 2) {
+    if (
+      !userPaused &&
+      el.paused &&
+      !el.ended &&
+      el.readyState >= 2 &&
+      (!Number.isFinite(el.duration) || el.duration === 0 || el.duration >= 5)
+    ) {
       el.play().catch(() => undefined);
     }
     if (Math.abs(el.volume - desiredVolume) > 0.01) el.volume = desiredVolume;
@@ -632,8 +662,8 @@
         window.clearInterval(kickTimer);
         return;
       }
-      const el = mediaList[mediaList.length - 1];
-      if (el && el.paused && (el.currentSrc || el.src)) {
+      const el = primaryMedia();
+      if (el && el.paused && !el.ended && (el.currentSrc || el.src)) {
         el.play().catch(() => undefined);
         return;
       }

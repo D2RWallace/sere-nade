@@ -2,6 +2,14 @@
 
 All notable changes to **Sere:nade** are documented in this file.
 
+## [0.1.3] - 2026-12-16
+
+### Fixed
+- **Full Audio FX & Equalizer on Spotify, Apple Music & YouTube (No Beeping):** Found and fixed the root cause of the beeping inside `webview_dsp.js` — on `youtube.com/watch`, `window.Audio` and `primaryMedia()` were hooking YouTube's short UI notification/voice-search `<audio>` element and re-triggering `.play()` on it every `250ms`. Isolating `video.html5-main-video` eliminates the beep completely while restoring full 10-band Equalizer, Slowed + Reverb, Lo-Fi, Bass Boost, and 8D Spatial across Spotify, Apple Music, and YouTube.
+- **Cross-Platform Crossfade (All Sources):** Fixed `getDspController` emitting `onPlayState(false)` while loading incoming SoundCloud / DSP streams (which cancelled crossfades into SoundCloud), added dual YouTube players (`ytDecksRef`), pre-resolved upcoming Spotify/Apple streams in the background, started streaming crossfades earlier (`seconds + 4.5s`), and waited for incoming audio before fading out outgoing tracks.
+- **YouTube Volume on Load:** Re-applied the target volume when a YouTube track starts so incoming crossfade tracks don't jump to full volume.
+- **Spotify Discography:** Falls back to public discography and album track lookups when Spotify's Developer Mode API returns errors or empty results.
+
 ## [0.1.2] - 2026-12-16
 
 ### Fixed

@@ -277,11 +277,12 @@ export function ArtistDiscographySection({
     const promise = (async () => {
       try {
         const token = spotifyConnected ? await getValidSpotifyToken().catch(() => null) : null;
-        const res = token
-          ? await fetchSpotifyArtistDiscography(artist, token).catch(() =>
-              fetchPublicSpotifyArtistDiscography(artist),
-            )
-          : await fetchPublicSpotifyArtistDiscography(artist);
+        let res = token
+          ? await fetchSpotifyArtistDiscography(artist, token).catch(() => null)
+          : null;
+        if (!res || (res.releases.length === 0 && res.topTracks.length === 0)) {
+          res = await fetchPublicSpotifyArtistDiscography(artist);
+        }
         if (!res) {
           cache.spError = `No official releases found for “${artist}”.`;
         } else {
@@ -490,8 +491,11 @@ export function ArtistDiscographySection({
       } else {
         const token = await getValidSpotifyToken().catch(() => null);
         tracks = token
-          ? await fetchSpotifyAlbumTracks(release.id, release.title, release.artworkUrl, token)
-          : await fetchPublicSpotifyAlbumTracks(release.id, release.title, release.artworkUrl);
+          ? await fetchSpotifyAlbumTracks(release.id, release.title, release.artworkUrl, token).catch(() => [])
+          : [];
+        if (tracks.length === 0) {
+          tracks = await fetchPublicSpotifyAlbumTracks(release.id, release.title, release.artworkUrl);
+        }
       }
       const year = release.releaseDate?.slice(0, 4);
       setOpenRelease({

@@ -489,6 +489,10 @@ export async function fetchSpotifyArtistDiscography(
     topTracks = (topJson.tracks || []).map(mapSpotifyTrackItem).filter((t): t is Track => Boolean(t));
   }
 
+  if (releases.length === 0 && topTracks.length === 0) {
+    return null;
+  }
+
   return {
     artistName: String(best.name || cleanName),
     imageUrl: Array.isArray(best.images) && best.images[0]?.url ? String(best.images[0].url) : undefined,
