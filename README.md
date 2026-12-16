@@ -1,6 +1,12 @@
-# Sere:nade
+<p align="center">
+  <img src="public/serenade-logo.jpg" alt="Sere:nade logo" width="150" />
+</p>
 
-**By D2RWallace** — *Your music. Your world. Your escape.*
+<h1 align="center">Sere:nade</h1>
+
+<p align="center">
+  <strong>By D2RWallace</strong> — <em>Your music. Your world. Your escape.</em>
+</p>
 
 A desktop music player and visual listening space built with **Tauri**, **React**, **TypeScript**, and **Three.js**.
 
