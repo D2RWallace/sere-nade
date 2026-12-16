@@ -1,13 +1,15 @@
-# Untitled
+# Sere:nade
 
-A personal desktop music player built with **Tauri**, **React**, **TypeScript**, and **Three.js**.
+**By D2RWallace** — *Your music. Your world. Your escape.*
+
+A desktop music player and visual listening space built with **Tauri**, **React**, **TypeScript**, and **Three.js**.
 
 ## Features
 
-- **Local Library & Metadata:** Import a music folder with ID3/MP4/FLAC tag parsing, deduplicated album artwork caching, sorting, filtering, multi-select, and playlists.
-- **Audio Engine:** Dual-deck crossfading (with optional same-album skip), 10-band graphic equalizer, natural-pitch playback speed, reverb, and echo.
-- **Listening Modes:** Cover Flow, synced & plain lyrics (LRC Mux + LRCLIB), and a Visualizer Studio with 2D canvas modes plus a Three.js WebGL `Trippy` mode.
-- **Artist Discovery:** Artist portraits and biographies via Genius (optional token in Settings) and Wikipedia, plus an embedded SoundCloud browser view.
+- **Unified Library & Platform Hub:** Import local music folders (ID3/MP4/FLAC metadata & cover art) alongside Spotify, SoundCloud, YouTube Music, and Apple Music search, link imports, and playlists.
+- **Audio FX & Playback Engine:** 10-band graphic equalizer, Slowed + Reverb, Lo-Fi, 8D Spatial, dual-deck crossfading (with optional same-album skip), and natural-pitch playback speed.
+- **Listening Modes:** Cover Flow, synced & plain lyrics (LRC Mux + LRCLIB), and a Visualizer Studio featuring 2D canvas modes and a Three.js WebGL `Trippy` space tunnel.
+- **Integrations:** Built-in Discord Rich Presence, customizable OBS Now Playing overlay, and in-app auto-updates via GitHub Releases.
 
 ## Getting Started
 
