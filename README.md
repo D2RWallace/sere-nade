@@ -11,7 +11,13 @@ A desktop music player and visual listening space built with **Tauri**, **React*
 - **Listening Modes:** Cover Flow, synced & plain lyrics (LRC Mux + LRCLIB), and a Visualizer Studio featuring 2D canvas modes and a Three.js WebGL `Trippy` space tunnel.
 - **Integrations:** Built-in Discord Rich Presence, customizable OBS Now Playing overlay, and in-app auto-updates via GitHub Releases.
 
-## Getting Started
+## Download (Windows)
+
+1. Go to the [Latest Release](https://github.com/D2RWallace/sere-nade/releases/latest).
+2. Download the Windows installer (`.exe`) under **Assets**.
+3. Run the installer to launch **Sere:nade** — future updates will notify you automatically inside the app.
+
+## For Developers (Build from Source)
 
 ```powershell
 npm.cmd install
