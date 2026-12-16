@@ -962,7 +962,6 @@ function App() {
     }
   }, [volume]);
   const seekInputRef = useRef<HTMLInputElement>(null);
-  const lyricsSeekInputRef = useRef<HTMLInputElement>(null);
   const isSeekingRef = useRef(false);
   const [isShuffle, setIsShuffle] = useState(false);
   const [queue, setQueue] = useState<ShuffleQueue>(EMPTY_QUEUE);
@@ -986,9 +985,6 @@ function App() {
   const clockListenersRef = useRef<Set<(time: number) => void>>(new Set());
   const notifyClock = useCallback((nextTime: number) => {
     playbackTimeRef.current = nextTime;
-    if (!isSeekingRef.current && lyricsSeekInputRef.current) {
-      lyricsSeekInputRef.current.value = String(nextTime);
-    }
     clockListenersRef.current.forEach((listener) => listener(nextTime));
   }, []);
   const playbackClock = useMemo<PlaybackClock>(
@@ -1013,6 +1009,7 @@ function App() {
   const scControllerRef = useRef<SoundCloudWidgetController | null>(null);
   const dspControllerRef = useRef<TauriDspMediaController | null>(null);
   const activeFallbackEngineRef = useRef<"youtube" | "soundcloud" | null>(null);
+  const loadingExternalTrackRef = useRef<string | null>(null);
   const streamingSpectrumRef = useRef<number[]>([]);
 
   function getYouTubeController(): YouTubeEmbedController {
@@ -1036,7 +1033,11 @@ function App() {
           const idx = currentTrackRef.current;
           const active = idx === null ? null : tracksRef.current[idx];
           if (active && (active.source === "youtube" || active.source === "apple" || active.source === "spotify")) {
+            if (!playing && loadingExternalTrackRef.current === active.id) return;
             if (!playing && externalFadeRef.current?.toIndex === idx) return;
+            if (playing && loadingExternalTrackRef.current === active.id) {
+              loadingExternalTrackRef.current = null;
+            }
             setIsPlaying(playing);
             if (playing) notifyIncomingReadyForFade(active.source);
           }
@@ -1562,64 +1563,9 @@ function App() {
     };
   }
 
-  function handoffActiveTrackToDsp(payload: DspEffectsPayload) {
-    const idx = currentTrackRef.current;
-    const hasDspFx =
-      Math.abs(payload.speed - 1) > 0.005 ||
-      payload.reverb > 0 ||
-      payload.echo > 0 ||
-      payload.bass > 0 ||
-      payload.muffle > 0 ||
-      payload.spatial > 0 ||
-      (payload.eqEnabled && payload.eqGains.some((g) => Math.abs(g) > 0.05));
-    if (
-      idx === null ||
-      !hasDspFx ||
-      !isPlayingRef.current ||
-      !isTauriDesktopRuntime() ||
-      dspControllerRef.current?.isActive()
-    ) {
-      return;
-    }
-    const curTrack = tracksRef.current[idx];
-    if (!curTrack || (curTrack.source !== "spotify" && curTrack.source !== "apple" && curTrack.source !== "youtube")) {
-      return;
-    }
-    const resumePos =
-      activeFallbackEngineRef.current === "soundcloud"
-        ? scControllerRef.current?.getCurrentTime() || 0
-        : ytControllerRef.current?.getCurrentTime() || 0;
-
-    if (curTrack.source === "youtube") {
-      const ytId = curTrack.externalId || parseExternalTrackUrl(curTrack.externalUrl || "")?.id;
-      if (!ytId) return;
-      ytControllerRef.current?.pause();
-      activeFallbackEngineRef.current = null;
-      void getDspController()
-        .playStreamUrl(
-          `https://www.youtube.com/watch?v=${ytId}`,
-          volumeRef.current,
-          isMutedRef.current,
-          payload,
-        )
-        .then(() => {
-          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
-        });
-      return;
-    }
-
-    ytControllerRef.current?.pause();
-    scControllerRef.current?.pause();
-    void spotifyControllerRef.current?.pause();
-    activeFallbackEngineRef.current = null;
-    void resolveDspStreamForTrack(curTrack).then((match) => {
-      if (!match?.url) return;
-      return getDspController()
-        .playStreamUrl(match.url, volumeRef.current, isMutedRef.current, payload)
-        .then(() => {
-          if (resumePos > 1) dspControllerRef.current?.seekTo(resumePos);
-        });
-    });
+  function handoffActiveTrackToDsp(_payload: DspEffectsPayload) {
+    // YouTube/Spotify/Apple Music streams stay on the native embed players to avoid
+    // Windows WebView2 MSE audio-hook beeping; EQ & Audio FX apply directly to Local and SoundCloud tracks.
   }
 
   function updateAudioEffects(
@@ -1635,7 +1581,11 @@ function App() {
       if (audio) setNaturalPitchSpeed(audio, speed, keepPitch);
     });
     const idx = currentTrackRef.current;
-    if (idx !== null && tracksRef.current[idx]?.source === "youtube" && !dspControllerRef.current?.isActive()) {
+    const activeSrc = idx !== null ? tracksRef.current[idx]?.source : null;
+    if (
+      (activeSrc === "youtube" || activeSrc === "apple" || activeSrc === "spotify") &&
+      !dspControllerRef.current?.isActive()
+    ) {
       ytControllerRef.current?.setPlaybackRate(speed);
     }
     const payload = buildDspPayload(speed, reverb, echoValue, bass, muffle, spatial, keepPitch);
@@ -3074,6 +3024,8 @@ function App() {
     if (seekInputRef.current) seekInputRef.current.value = "0";
 
     if (track.source !== "local") {
+      loadingExternalTrackRef.current =
+        track.source === "youtube" || track.source === "spotify" || track.source === "apple" ? track.id : null;
       if (externalMetadataEnabled && !track.artwork) {
         void lookupMissingTrackCover(track);
       }
@@ -3099,69 +3051,26 @@ function App() {
       if (!isPlayingRef.current) return;
 
       if (track.source === "youtube" && track.externalId) {
-        const dsp = buildDspPayload();
-        const hasDspFx =
-          Math.abs(dsp.speed - 1) > 0.005 ||
-          dsp.reverb > 0 ||
-          dsp.echo > 0 ||
-          dsp.bass > 0 ||
-          dsp.muffle > 0 ||
-          dsp.spatial > 0 ||
-          (dsp.eqEnabled && dsp.eqGains.some((g) => Math.abs(g) > 0.05));
-        if (isTauriDesktopRuntime() && hasDspFx) {
-          if (!activeFade?.fromUseFallbackYt) ytControllerRef.current?.pause();
-          if (!activeFade?.fromUseFallbackSc) scControllerRef.current?.pause();
-          const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.externalId)}`;
-          void getDspController()
-            .playStreamUrl(watchUrl, incomingVol, isMutedRef.current, dsp)
-            .catch(() =>
-              getYouTubeController()
-                .playVideo(track.externalId!, incomingVol, isMutedRef.current)
-                .then(() => ytControllerRef.current?.setPlaybackRate(playbackSpeed)),
-            )
-            .catch((error) => {
-              if (!cancelled) {
-                setIsPlaying(false);
-                setModal({
-                  kind: "alert",
-                  eyebrow: "YOUTUBE MUSIC",
-                  title: "Playback unavailable",
-                  message: error instanceof Error ? error.message : "Could not load YouTube player.",
-                });
-              }
-            });
-        } else {
-          dspControllerRef.current?.stop();
-          void getYouTubeController()
-            .playVideo(track.externalId, incomingVol, isMutedRef.current)
-            .then(() => {
-              ytControllerRef.current?.setPlaybackRate(playbackSpeed);
-            })
-            .catch((error) => {
-              if (!cancelled) {
-                setIsPlaying(false);
-                setModal({
-                  kind: "alert",
-                  eyebrow: "YOUTUBE MUSIC",
-                  title: "Playback unavailable",
-                  message: error instanceof Error ? error.message : "Could not load YouTube player.",
-                });
-              }
-            });
-        }
+        dspControllerRef.current?.stop();
+        void getYouTubeController()
+          .playVideo(track.externalId, incomingVol, isMutedRef.current)
+          .then(() => {
+            ytControllerRef.current?.setPlaybackRate(playbackSpeed);
+          })
+          .catch((error) => {
+            if (!cancelled) {
+              setIsPlaying(false);
+              setModal({
+                kind: "alert",
+                eyebrow: "YOUTUBE MUSIC",
+                title: "Playback unavailable",
+                message: error instanceof Error ? error.message : "Could not load YouTube player.",
+              });
+            }
+          });
       } else if (track.source === "spotify" || track.source === "apple") {
-        const dsp = buildDspPayload();
-        const hasDspFx =
-          Math.abs(dsp.speed - 1) > 0.005 ||
-          dsp.reverb > 0 ||
-          dsp.echo > 0 ||
-          dsp.bass > 0 ||
-          dsp.muffle > 0 ||
-          dsp.spatial > 0 ||
-          (dsp.eqEnabled && dsp.eqGains.some((g) => Math.abs(g) > 0.05));
         const useSdk =
           track.source === "spotify" &&
-          !hasDspFx &&
           spotifyPlaybackModeRef.current === "sdk" &&
           Boolean(spotifySession) &&
           Boolean(track.uri) &&
@@ -3191,21 +3100,16 @@ function App() {
                 throw new Error(`Could not find a playable Audio FX stream for “${track.title}”.`);
               }
               const ytMatch = parseExternalTrackUrl(match.url);
-              const latestDsp = buildDspPayload();
-              const latestHasFx =
-                Math.abs(latestDsp.speed - 1) > 0.005 ||
-                latestDsp.reverb > 0 ||
-                latestDsp.echo > 0 ||
-                latestDsp.bass > 0 ||
-                latestDsp.muffle > 0 ||
-                latestDsp.spatial > 0 ||
-                (latestDsp.eqEnabled && latestDsp.eqGains.some((g) => Math.abs(g) > 0.05));
-              if (!latestHasFx && ytMatch?.source === "youtube" && ytMatch.id) {
+              if (ytMatch?.source === "youtube" && ytMatch.id) {
                 activeFallbackEngineRef.current = "youtube";
                 dspControllerRef.current?.stop();
-                return getYouTubeController().playVideo(ytMatch.id, incomingVol, isMutedRef.current);
+                return getYouTubeController()
+                  .playVideo(ytMatch.id, incomingVol, isMutedRef.current)
+                  .then(() => {
+                    ytControllerRef.current?.setPlaybackRate(playbackSpeed);
+                  });
               }
-              if (!latestHasFx && ytMatch?.source === "soundcloud") {
+              if (ytMatch?.source === "soundcloud") {
                 activeFallbackEngineRef.current = "soundcloud";
                 dspControllerRef.current?.stop();
                 return getSoundCloudController().playUrl(match.url, incomingVol, isMutedRef.current);
@@ -3215,7 +3119,7 @@ function App() {
                 match.url,
                 incomingVol,
                 isMutedRef.current,
-                latestDsp,
+                buildDspPayload(),
               );
             })
             .catch((error) => {
@@ -6422,6 +6326,9 @@ function App() {
                       <div>
                         <h2>{activeTrack?.title ?? "A quieter kind of listening."}</h2>
                         <p>{activeTrack?.artist ?? "Choose a track to begin."}</p>
+                        {activeTrack?.album && (
+                          <span className="lyrics-album-sub">{activeTrack.album}</span>
+                        )}
                       </div>
                       {activeTrack && (
                         <button
@@ -6438,58 +6345,6 @@ function App() {
                           {isActiveLiked ? "♥" : "♡"}
                         </button>
                       )}
-                    </div>
-                    <div className="lyrics-split-progress">
-                      <input
-                        ref={lyricsSeekInputRef}
-                        className="progress-track"
-                        type="range"
-                        min="0"
-                        max={duration || 1}
-                        step="0.1"
-                        defaultValue={playbackTimeRef.current}
-                        onPointerDown={() => {
-                          isSeekingRef.current = true;
-                        }}
-                        onPointerUp={() => {
-                          isSeekingRef.current = false;
-                        }}
-                        onInput={(event) => handleSeek(Number(event.currentTarget.value))}
-                        aria-label="Seek track"
-                      />
-                      <div className="lyrics-split-times">
-                        <Elapsed key={activeDeck} audioRef={audioRef} playbackClock={playbackClock} />
-                        <span>{formatTime(duration)}</span>
-                      </div>
-                    </div>
-                    <div className="lyrics-split-controls">
-                      <button
-                        type="button"
-                        onClick={toggleShuffle}
-                        style={{ color: isShuffle ? "var(--app-accent, #ffffff)" : undefined }}
-                        aria-label="Shuffle"
-                      >
-                        <Icon name="shuffle" size={17} />
-                      </button>
-                      <button type="button" onClick={previousTrack} aria-label="Previous">
-                        <Icon name="prev" size={20} />
-                      </button>
-                      <button type="button" className="lyrics-play-btn" onClick={togglePlayback} aria-label={isPlaying ? "Pause" : "Play"}>
-                        <Icon name={isPlaying ? "pause" : "play"} size={20} />
-                      </button>
-                      <button type="button" onClick={nextTrack} aria-label="Next">
-                        <Icon name="next" size={20} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRepeatMode((mode) => (mode === "off" ? "all" : mode === "all" ? "one" : "off"))
-                        }
-                        style={{ color: repeatMode !== "off" ? "var(--app-accent, #ffffff)" : undefined }}
-                        aria-label="Repeat"
-                      >
-                        <Icon name="repeat" size={17} />
-                      </button>
                     </div>
                   </div>
                 </div>

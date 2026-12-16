@@ -1353,11 +1353,12 @@ export function CollectionView({
                     )}
                     {libraryView === "recent" && onRemoveHistoryEntry && (
                       <button
-                        className="collection-remove"
+                        className="collection-remove-icon"
                         title="Remove from history"
+                        aria-label={`Remove ${track.title} from history`}
                         onClick={() => onRemoveHistoryEntry(key)}
                       >
-                        Remove
+                        ×
                       </button>
                     )}
                   </div>

@@ -5055,20 +5055,50 @@
    4. APPLE MUSIC SPLIT-SCREEN LYRICS MODE
    ========================================================= */
 .lyrics-split-panel {
+  position: relative;
   display: grid !important;
   grid-template-columns: minmax(260px, 340px) minmax(0, 1fr) !important;
-  gap: clamp(28px, 5vw, 72px) !important;
+  gap: clamp(32px, 5vw, 80px) !important;
   align-items: center !important;
-  max-width: 1120px !important;
+  max-width: 1180px !important;
   width: 100% !important;
   box-sizing: border-box !important;
   height: 100%;
   min-height: 0;
   margin: 0 auto !important;
-  padding: 16px clamp(20px, 3.5vw, 44px) 104px !important;
+  padding: 20px clamp(24px, 4vw, 48px) 108px !important;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+.lyrics-split-panel .lyrics-artwork-backdrop,
+.lyrics-split-panel .lyrics-atmosphere {
+  position: fixed !important;
+  inset: 0 !important;
+  border-radius: 0 !important;
+  pointer-events: none;
+  z-index: 0 !important;
+}
+
+.lyrics-split-panel .lyrics-artwork-backdrop {
+  opacity: 0.24 !important;
+  filter: blur(72px) saturate(1.35) !important;
+  transform: scale(1.12);
+}
+
+.lyrics-left-col,
+.lyrics-right-col {
+  position: relative;
+  z-index: 1;
+}
+
+.lyrics-album-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.48);
+  letter-spacing: 0.02em;
 }
 
 .lyrics-left-col {
@@ -5181,7 +5211,7 @@
 .lyrics-right-col {
   display: flex;
   flex-direction: column;
-  height: min(68vh, 620px);
+  height: min(74vh, 680px);
   min-height: 0;
 }
 

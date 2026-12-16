@@ -2,6 +2,15 @@
 
 All notable changes to **Sere:nade** are documented in this file.
 
+## [0.1.2] - 2026-12-16
+
+### Fixed
+- **Beep-Free Streaming Playback:** Routed YouTube, Spotify, and Apple Music tracks exclusively through the clean native players (never opening `open_dsp_webview`), eliminating WebView2 MSE audio beeping while keeping full Equalizer and Audio FX active for Local music and SoundCloud.
+- **Spotify Track Switching:** Fixed a race where pausing the outgoing YouTube embed caused newly clicked Spotify/Apple Music songs to pause instead of playing.
+- **Lyrics UI:** Redesigned Lyrics mode with a full-bleed blurred artwork backdrop and removed duplicate left-column transport controls.
+- **Music History Alignment:** Replaced the wide `"Remove"` button in Music History with the compact `×` icon to align rows cleanly with the search bar.
+- **Splash Screen & Version Labels:** Fixed the zoomed-in splash screen logo (`116×116px`) and synced Settings version labels directly from `package.json`.
+
 ## [0.1.1] - 2026-12-16
 
 ### Fixed

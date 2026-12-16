@@ -8,6 +8,9 @@ import { checkForAppUpdate } from "../providers/updater";
 import type { DiscordPresenceStatus, DiscordSettings } from "../providers/discord";
 import type { ObsOverlaySettings, ObsOverlayStatus, ObsOverlayTheme } from "../providers/obs";
 import { getSpotifyRedirectUri } from "../providers/spotify";
+import packageJson from "../../package.json";
+
+const APP_VERSION = packageJson.version;
 import type { SpotifyPlaybackMode, SpotifySession } from "../providers/spotify";
 import type { AudioPreset, LibraryView } from "../types/music";
 import { Icon, SourceLogo } from "./Icon";
@@ -496,7 +499,7 @@ export function SettingsView({
         </nav>
 
         <div className="settings-rail-foot">
-          <strong>Sere:nade v0.1.0</strong>
+          <strong>Sere:nade v{APP_VERSION}</strong>
           <span>By D2RWallace · Your music. Your world. Your escape.</span>
         </div>
       </aside>
@@ -1116,7 +1119,7 @@ export function SettingsView({
 
             <div className="settings-row">
               <div>
-                <strong>App updates (v0.1.0)</strong>
+                <strong>App updates (v{APP_VERSION})</strong>
                 <small>
                   {updateStatusText || "Check GitHub Releases for a newer version of Sere:nade."}
                 </small>
@@ -1268,7 +1271,7 @@ export function SettingsView({
             <div className="settings-about-grid">
               <div className="settings-about-line">
                 <span>Version</span>
-                <strong>v0.1.0 Desktop</strong>
+                <strong>v{APP_VERSION} Desktop</strong>
               </div>
               <div className="settings-about-line">
                 <span>Library Index</span>
